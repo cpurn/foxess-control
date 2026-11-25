@@ -24,6 +24,12 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+# LOCAL PATCH: the startup reconcile removes every enabled
+# ForceCharge/ForceDischarge/Feedin group that no recovered session
+# covers, which also deletes schedule groups created in the FoxESS app.
+# False skips the whole reconcile (no inverter read or write).
+STARTUP_RECONCILE_ENABLED = False
+
 # Managed override modes (the managed set minus SelfUse).  An enabled
 # group in one of these modes that no session covers is an orphan.
 _MANAGED_OVERRIDE_MODES = (
@@ -82,6 +88,15 @@ async def reconcile_schedule(hass: HomeAssistant, inverter: Inverter | None) -> 
         if inverter is None or _cfg(hass).entity_mode:
             return
         dd = _dd(hass)
+
+        if not STARTUP_RECONCILE_ENABLED:
+            dd.last_schedule_reconcile = {
+                "action": "skipped",
+                "orphans": [],
+                "detail": "disabled by local patch",
+            }
+            _LOGGER.info("Startup schedule reconcile skipped (local patch)")
+            return
 
         # 1. Fetch the live schedule (blocking → executor).
         try:

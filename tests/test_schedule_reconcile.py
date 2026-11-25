@@ -154,6 +154,16 @@ def _enabled_managed(inv: Inverter) -> list[str]:
 
 
 class TestReconcileOrchestrator:
+    @pytest.fixture(autouse=True)
+    def _reconcile_enabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # The module ships with the startup reconcile disabled (local patch);
+        # these tests exercise the reconcile logic itself.
+        monkeypatch.setattr(
+            "custom_components.foxess_control._schedule_reconcile."
+            "STARTUP_RECONCILE_ENABLED",
+            True,
+        )
+
     @pytest.mark.asyncio
     async def test_orphan_force_charge_removed(
         self, foxess_sim: Any, reconcile_hass: Any
@@ -297,3 +307,17 @@ class TestReconcileOrchestrator:
         assert reconcile is not None
         assert reconcile["action"] == "none"
         assert _dd(reconcile_hass).last_schedule_snapshot is not None
+
+
+class TestStartupReconcileDisabledByDefault:
+    @pytest.mark.asyncio
+    async def test_default_skips_without_touching_inverter(
+        self, reconcile_hass: Any
+    ) -> None:
+        inv = MagicMock(spec=Inverter)
+        await reconcile_schedule(reconcile_hass, inv)
+        assert inv.mock_calls == []
+        reconcile = _dd(reconcile_hass).last_schedule_reconcile
+        assert reconcile is not None
+        assert reconcile["action"] == "skipped"
+        assert reconcile["orphans"] == []
